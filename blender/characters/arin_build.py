@@ -24,7 +24,7 @@ C = {  # 材質名稱 → 顏色
     'Skin': '#F2C29B', 'Hair': '#24202A', 'Shirt': '#F7F6F0', 'Teal': '#1FB5B5',
     'White': '#FAFAF7', 'Sole': '#C5CAD0', 'Sclera': '#FFFFFF', 'Iris': '#4A3426',
     'Pupil': '#140C08', 'Mouth': '#8A3426', 'Blush': '#F4A3A0', 'Watch': '#1C1C1E',
-    'Emblem': '#2E9E4A', 'Brow': '#24202A',
+    'Emblem': '#2E9E4A', 'Brow': '#24202A', 'HairHi': '#675F7E', 'Lace': '#D6D2C8', 'TealDark': '#168F8F',
 }
 M = {k: Z.toon_mat('Arin_' + k, v) for k, v in C.items()}
 PARTS = []   # 建好的零件，最後統一處理
@@ -81,7 +81,11 @@ def decal(name, x, z, w, h, mat, out=0.004, roll=0.0, depth=0.006):
 # ------------------------------------------------------------
 # 第 3 章：頭、臉、耳朵
 # ------------------------------------------------------------
-ell('Head', HEAD_C, HEAD_R, 'Skin', sub=1, seg=32)
+head = ell('Head', HEAD_C, HEAD_R, 'Skin', sub=1, seg=32)
+for v in head.data.vertices:              # 下巴收尖：越往下、越前面，左右越窄
+    z = v.co.z + HEAD_C.z
+    t = min(1.0, max(0.0, (HEAD_C.z - 0.03 - z) / 0.17)) * (1.0 if v.co.y < 0.03 else 0.45)
+    v.co.x *= 1 - 0.3 * t; v.co.z -= 0.012 * t; v.co.y += 0.012 * t * (1 if v.co.y < 0 else 0)
 for s in (-1, 1):
     ell('Ear_' + ('L' if s > 0 else 'R'), (s * 0.198, 0.01, 0.86), (0.03, 0.022, 0.042), 'Skin')
     side = 'L' if s > 0 else 'R'
@@ -138,7 +142,7 @@ for i in range(NT):
     TD.append((t, ln, bend, math.radians(17 if el > 0 else 14)))
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1, location=(0, 0, 0))
 hair = bpy.context.object
-bm = bmesh.new(); bm.from_mesh(hair.data); cut = []
+bm = bmesh.new(); bm.from_mesh(hair.data); cut = []; PUSH = {}
 for v in bm.verts:
     u = v.co.normalized()
     base = CAP_C + Vector((u.x * CAP_R.x, u.y * CAP_R.y, u.z * CAP_R.z))
@@ -152,10 +156,19 @@ for v in bm.verts:
     # 頭帶經過的地方不長髮束（頭帶才貼得住）
     gap = abs(base.z - band_z(base.y))
     if gap < 0.05: push *= (gap / 0.05) ** 2
-    v.co = base + push
+    v.co = base + push; PUSH[v.index] = push.length
+# 亮面：髮束上半段、朝上（或朝前上）的面，像參考圖頭頂那幾道灰色鋸齒亮光
+bm.normal_update()
+hl = [f for f in bm.faces if sum(PUSH.get(v.index, 0) for v in f.verts) / len(f.verts) > 0.028
+      and f.normal.z > 0.3 and (f.calc_center_median() - CAP_C).z > 0.02]
 bmesh.ops.delete(bm, geom=cut, context='VERTS')
+bm.faces.index_update(); hls = set(hl)
+hl_ids = {f.index for f in bm.faces if f in hls}
 bm.to_mesh(hair.data); bm.free()
-_new('Hair', 'Hair', 0)
+hair_ob = _new('Hair', 'Hair', 0)
+hair_ob.data.materials.append(M['HairHi'])
+for poly in hair_ob.data.polygons:
+    if poly.index in hl_ids: poly.material_index = 1
 # 鬢角：耳朵前面往下的一小撮
 for s_ in (-1, 1):
     tube('Sideburn_' + ('L' if s_ > 0 else 'R'), (s_ * 0.185, -0.04, 0.95), (s_ * 0.195, -0.06, 0.875), 0.036, 0.006, 'Hair', sub=0, verts=7)
@@ -215,7 +228,21 @@ ribbon('BandTail_B', [(-0.045, KY + 0.01, band_z(KY) - 0.015), (-0.085, KY + 0.0
 # 第 5 章：身體與校服
 # ------------------------------------------------------------
 tube('Neck', (0, 0.005, 0.655), (0, 0.005, 0.73), 0.042, 0.04, 'Skin')
-rbox('Shirt', (0, 0.005, 0.545), (0.125, 0.092, 0.135), 0.07, 'Shirt')
+def loft(name, rings, mat, seg=28, sub=1, outline=True):
+    """一圈一圈的橢圓疊起來：rings = [(高度, 左右半徑, 前後半徑, 前後位移)…]，最下面封底"""
+    me = bpy.data.meshes.new(name); bm = bmesh.new(); R_ = []
+    for z, rx, ry, yo in rings:
+        R_.append([bm.verts.new((rx * math.cos(2 * math.pi * k / seg), yo + ry * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)])
+    for i in range(len(R_) - 1):
+        for k in range(seg):
+            bm.faces.new((R_[i][k], R_[i][(k + 1) % seg], R_[i + 1][(k + 1) % seg], R_[i + 1][k]))
+    bm.faces.new(R_[0][::-1]); bm.faces.new(R_[-1])
+    bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+    return _new(name, mat, sub, outline)
+loft('Shirt', [(0.40, 0.148, 0.11, 0.006), (0.415, 0.148, 0.11, 0.006), (0.47, 0.14, 0.103, 0.006), (0.55, 0.13, 0.096, 0.004),
+               (0.62, 0.128, 0.094, 0.004), (0.66, 0.108, 0.082, 0.004), (0.685, 0.062, 0.052, 0.004)], 'Shirt')
 bpy.ops.mesh.primitive_torus_add(major_radius=0.052, minor_radius=0.012, location=(0, 0.002, 0.678))
 _new('Collar', 'Teal', 1)
 for s in (-1, 1):
@@ -226,14 +253,14 @@ bpy.ops.mesh.primitive_torus_add(major_radius=0.026, minor_radius=0.005, major_s
                                  location=(0.058, -0.094, 0.6))
 _new('Emblem', 'Emblem', 0, outline=False)
 # 短褲：腰部＋兩條褲管，褲管前外側各兩條白條紋（一半埋進布料）
-rbox('Shorts', (0, 0.005, 0.44), (0.132, 0.096, 0.06), 0.045, 'Teal')
+rbox('Shorts', (0, 0.005, 0.42), (0.12, 0.087, 0.045), 0.04, 'Teal')
 for s in (-1, 1):
     side = 'L' if s > 0 else 'R'
     lc = Vector((s * 0.074, 0.005, 0.0)); R = 0.08
-    tube('ShortLeg_' + side, lc + Vector((0, 0, 0.45)), lc + Vector((s * 0.008, 0, 0.30)), R, R * 0.98, 'Teal', sub=0, verts=28)
+    tube('ShortLeg_' + side, lc + Vector((0, 0, 0.40)), lc + Vector((s * 0.008, 0, 0.305)), R * 0.9, R * 1.03, 'Teal', sub=0, verts=28)
     for k, ang in enumerate((38, 56)):
         off = Vector((s * math.sin(math.radians(ang)), -math.cos(math.radians(ang)), 0)) * (R - 0.003)
-        tube(f'Stripe_{side}{k}', lc + off + Vector((0, 0, 0.45)), lc + off + Vector((s * 0.008, 0, 0.302)), 0.0065, 0.0065, 'White', sub=0, verts=6, outline=False)
+        tube(f'Stripe_{side}{k}', lc + off + Vector((0, 0, 0.375)), lc + off + Vector((s * 0.008, 0, 0.302)), 0.0065, 0.0065, 'White', sub=0, verts=6, outline=False)
 
 # ------------------------------------------------------------
 # 第 6 章：手腳、鞋子、手錶（A 字站姿，手往外張約 40 度）
@@ -266,8 +293,9 @@ for s in (-1, 1):
     sh = Vector((s * 0.128, 0.005, 0.63)); d = Vector((s * math.sin(ARM), 0, -math.cos(ARM)))
     el = sh + d * 0.13; wr = el + d * 0.115
     tube('Sleeve_' + side, sh - d * 0.01, sh + d * 0.095, 0.062, 0.056, 'Teal', sub=0, verts=24)
-    limb('Arm_' + side, [sh, el, wr], [0.044, 0.041, 0.038], 'Skin')
+    limb('Arm_' + side, [sh, el, wr], [0.048, 0.044, 0.04], 'Skin')
     ell('Fist_' + side, wr + d * 0.04, (0.055, 0.05, 0.058), 'Skin')
+    ell('Thumb_' + side, wr + d * 0.03 + Vector((-s * 0.03, -0.035, 0.01)), (0.022, 0.02, 0.03), 'Skin')
     if s > 0:   # 左手腕：手錶
         tube('WatchBand', wr - d * 0.014, wr + d * 0.014, 0.043, 0.043, 'Watch', sub=1)
         ell('WatchFace', wr + Vector((0, -0.036, 0)), (0.026, 0.014, 0.024), 'Watch')
@@ -277,6 +305,8 @@ for s in (-1, 1):
     rbox('Shoe_' + side, (s * 0.088, -0.035, 0.064), (0.064, 0.118, 0.044), 0.042, 'White', sub=2)
     rbox('Sole_' + side, (s * 0.088, -0.035, 0.022), (0.067, 0.124, 0.02), 0.019, 'Sole', sub=2)
     ell('Toe_' + side, (s * 0.088, -0.12, 0.05), (0.06, 0.05, 0.038), 'White', sub=1)
+    for k in range(3):
+        rbox(f'Lace_{side}{k}', (s * 0.088, -0.05 - k * 0.026, 0.108 - k * 0.006), (0.034, 0.007, 0.005), 0.004, 'Lace', sub=0)
 
 # ------------------------------------------------------------
 # 第 7 章：描邊、整理

@@ -211,13 +211,18 @@ async function loadCharacter() {
 
 /** 複製一個角色；team 不是阿仁時，把湖水綠（袖子、領口、頭帶）換成隊伍色 */
 function makeModel(team) {
-  const root = cloneSkinned(BASE.scene); let body = null, pole = null;
+  const root = cloneSkinned(BASE.scene); let body = null, pole = null, face = null;
   const teal = new THREE.Color(TEAM.arin);              // 頂點色是線性值
   const to = new THREE.Color(TEAM[team]);
   root.traverse(o => {
     if (!o.isMesh) return;
     o.frustumCulled = false;
-    if (o.name.startsWith('Pole')) pole = o; else body = o;
+    if (o.name.startsWith('Pole')) pole = o; else if (o.name.startsWith('FaceMask')) face = o; else body = o;
+    if (o === face) {          // 臉：Codex 畫的五官貼圖，不描邊（不然臉上會有一圈框）
+      o.material = new THREE.MeshToonMaterial({ map: o.material.map, gradientMap });
+      o.material.userData.outlineParameters = { visible: false };
+      return;
+    }
     o.material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap });
     o.material.userData.outlineParameters = { thickness: 0.0045, color: OUTLINE };
     if (team !== 'arin' && o === body) {
@@ -454,6 +459,7 @@ function finishRace() {
   state = 'result'; player.finished = raceT;
   $('resTitle').textContent = `終點！第 ${rankOf(player)} 名`;
   $('resTime').textContent = `時間 ${fmt(raceT)}`;
+  $('hud').classList.remove('on'); $('ctl').classList.remove('on');
   $('result').classList.add('on'); sfx('finish');
 }
 $('bStart').onclick = start; $('bAgain').onclick = start;

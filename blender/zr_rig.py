@@ -59,10 +59,10 @@ def build_armature(name, J, col):
 # ------------------------------------------------------------
 RULES = [('Arm_L', 'chain:upperarm.L,forearm.L'), ('Arm_R', 'chain:upperarm.R,forearm.R'),
          ('Leg_L', 'chain:thigh.L,shin.L'), ('Leg_R', 'chain:thigh.R,shin.R'),
-         ('Shirt', 'chain:spine,chest'), ('BandTail', 'chain:tail.1,tail.2'),
+         ('Shirt', 'grad:chest,hips,0.58,0.45'), ('BandTail', 'chain:tail.1,tail.2'),
          ('Sleeve_L', 'upperarm.L'), ('Sleeve_R', 'upperarm.R'), ('Raglan_L', 'upperarm.L'), ('Raglan_R', 'upperarm.R'),
-         ('Fist_L', 'hand.L'), ('Fist_R', 'hand.R'), ('Watch', 'forearm.L'),
-         ('ShortLeg_L', 'thigh.L'), ('ShortLeg_R', 'thigh.R'), ('Stripe_L', 'thigh.L'), ('Stripe_R', 'thigh.R'),
+         ('Fist_L', 'hand.L'), ('Fist_R', 'hand.R'), ('Thumb_L', 'hand.L'), ('Thumb_R', 'hand.R'), ('Lace_L', 'foot.L'), ('Lace_R', 'foot.R'), ('FaceMask', 'head'), ('Watch', 'forearm.L'),
+         ('ShortLeg_L', 'grad:hips,thigh.L,0.40,0.33'), ('ShortLeg_R', 'grad:hips,thigh.R,0.40,0.33'), ('Stripe_L', 'grad:hips,thigh.L,0.40,0.33'), ('Stripe_R', 'grad:hips,thigh.R,0.40,0.33'),
          ('Shorts', 'hips'), ('Shoe_L', 'foot.L'), ('Shoe_R', 'foot.R'), ('Toe_L', 'foot.L'), ('Toe_R', 'foot.R'), ('Pole', 'hand.R'), ('Sole_L', 'foot.L'), ('Sole_R', 'foot.R'),
          ('Sock_L', 'shin.L'), ('Sock_R', 'shin.R'), ('Neck', 'neck'), ('Collar', 'chest'), ('Emblem', 'chest'),
          ('Elbow', None), ('Knee', None)]
@@ -95,7 +95,14 @@ def skin(col, arm):
         b = bone_for(ob.name)
         if b is None:   # 舊版殘留的關節球，直接跟著前一根骨頭
             continue
-        if b.startswith('chain:'):
+        if b.startswith('grad:'):     # 依高度漸變：上面跟第一根骨頭、下面跟第二根（褲管上緣才不會戳出上衣）
+            b1, b2, z1, z2 = b[5:].split(','); z1, z2 = float(z1), float(z2)
+            g1 = ob.vertex_groups.new(name=b1); g2 = ob.vertex_groups.new(name=b2)
+            for v in ob.data.vertices:
+                z = (ob.matrix_world @ v.co).z; w2 = min(1, max(0, (z1 - z) / (z1 - z2)))
+                if w2 < 1: g1.add([v.index], 1 - w2, 'REPLACE')
+                if w2 > 0: g2.add([v.index], w2, 'REPLACE')
+        elif b.startswith('chain:'):
             b1, b2 = b[6:].split(','); _chain_weights(ob, arm, b1, b2)
         else:
             ob.vertex_groups.new(name=b).add([v.index for v in ob.data.vertices], 1.0, 'REPLACE')

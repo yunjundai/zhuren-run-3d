@@ -41,6 +41,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Ping
 .btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
 .keys{margin-top:16px;color:#fff;font-size:15px;line-height:1.7;text-shadow:0 2px 3px #000}
 
+/* Blender 算的高畫質立繪（標題、結算） */
+.poster{position:absolute;bottom:0;height:min(86vh,640px);pointer-events:none;filter:drop-shadow(0 10px 18px rgba(0,0,0,.35))}
+#title .poster{right:max(2vw,var(--sr))}
+@media (min-aspect-ratio:4/3){#title{padding-right:min(34vw,440px)}#result{padding-left:min(30vw,380px)}}
+#result .poster{left:max(3vw,var(--sl));height:min(80vh,600px)}
+@media (max-aspect-ratio:4/3){.poster{opacity:.35}}
+
 /* 畫面資訊 */
 #hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:10}
 #hud.on{display:block}
@@ -88,6 +95,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Ping
 <div id="load" class="scr on"><div>操場整理中…</div><div id="ldBar"><i id="ldFill"></i></div><div id="ldTip">竹仁跑跑 3D 試玩</div></div>
 
 <div id="title" class="scr">
+  <img class="poster" src="img/arin_poster.webp" alt="">
   <h1 class="logo"><span class="l1" data-t="竹仁">竹仁</span><span class="l2" data-t="跑跑">跑跑</span></h1>
   <div class="badge">3D 試玩版</div>
   <button class="btn" id="bStart">開始比賽</button>
@@ -115,6 +123,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Ping
 <div id="rotate" class="scr"><div class="ph"></div><div>請把手機轉橫來玩</div></div>
 
 <div id="result" class="scr">
+  <img class="poster" src="img/arin_win.webp" alt="">
   <div id="resTitle">終點！</div>
   <div id="resTime"></div>
   <button class="btn" id="bAgain">再跑一次</button>

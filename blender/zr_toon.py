@@ -78,6 +78,25 @@ def toon_mat(name, hexcol, dark=0.72, light=1.10):
     nt.links.new(emi.outputs[0], out.inputs[0])
     return m
 
+def toon_tex_mat(name, img_path, dark=0.72, light=1.10):
+    """有貼圖的三階卡通材質（臉）：貼圖顏色 × 明暗階梯。mat['tex'] 記貼圖路徑，匯出時換成標準材質"""
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m['tex'] = img_path; m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); out.location = (700, 0)
+    dif = nt.nodes.new('ShaderNodeBsdfDiffuse'); s2r = nt.nodes.new('ShaderNodeShaderToRGB')
+    ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.color_ramp.interpolation = 'CONSTANT'
+    e = ramp.color_ramp.elements
+    e[0].position = 0.0; e[0].color = (dark, dark, dark, 1); e[1].position = 0.22; e[1].color = (1, 1, 1, 1)
+    e3 = e.new(0.75); e3.color = (light, light, light, 1)
+    tex = nt.nodes.new('ShaderNodeTexImage'); tex.image = bpy.data.images.load(img_path, check_existing=True)
+    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs['Factor'].default_value = 1.0
+    emi = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(dif.outputs[0], s2r.inputs[0]); nt.links.new(s2r.outputs[0], ramp.inputs[0])
+    nt.links.new(tex.outputs['Color'], mix.inputs['A']); nt.links.new(ramp.outputs[0], mix.inputs['B'])
+    nt.links.new(mix.outputs['Result'], emi.inputs[0]); nt.links.new(emi.outputs[0], out.inputs[0])
+    return m
+
 def outline_mat():
     """描邊材質：只畫背面（正面剔除），純色"""
     m = bpy.data.materials.get('Outline')
@@ -127,6 +146,13 @@ def to_export_materials():
     網頁端會用 MeshToonMaterial 與自己的描邊重新畫。"""
     for m in bpy.data.materials:
         if m.get('is_outline'): continue
+        if 'tex' in m:
+            nt = m.node_tree; nt.nodes.clear()
+            out = nt.nodes.new('ShaderNodeOutputMaterial'); p = nt.nodes.new('ShaderNodeBsdfPrincipled')
+            tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = bpy.data.images.load(m['tex'], check_existing=True)
+            p.inputs['Roughness'].default_value = 1.0
+            nt.links.new(tx.outputs['Color'], p.inputs['Base Color']); nt.links.new(p.outputs[0], out.inputs[0])
+            continue
         if 'base_hex' in m:
             nt = m.node_tree; nt.nodes.clear()
             out = nt.nodes.new('ShaderNodeOutputMaterial')

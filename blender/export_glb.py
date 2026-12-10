@@ -12,8 +12,8 @@ if P not in sys.path: sys.path.insert(0, P)
 import zr_toon as Z
 SRC = globals().get('SRC', 'Arin'); RIG = globals().get('RIG', 'Arin_Rig')
 OUT = globals().get('OUT', os.path.expanduser('~/Desktop/遊戲設計/竹仁跑跑3D/export/glb/arin.glb'))
-WEAPONS = ('Pole',)
-DECIMATE = {'Hair': 0.09, 'Head': 0.5}            # 這些零件減面（保留比例）
+WEAPONS = ('Pole', 'FaceMask')                    # 分開的物件：武器（可隱藏）、臉部貼片（有貼圖）
+DECIMATE = {'Hair': globals().get('HAIR_RATIO', 0.15), 'Head': 0.5}            # 這些零件減面（保留比例）
 SHORTS_HEX = '#1CB2B2'                            # 短褲用跟袖子幾乎一樣、但數值不同的綠，網頁換隊伍色時只換袖子頭帶
 
 # ------------------------------------------------------------
@@ -61,9 +61,10 @@ def bake_colors(name, ob):
     for poly in me.polygons:
         c = cols[poly.material_index] if cols else (1, 0, 1, 1)
         for li in poly.loop_indices: attr.data[li].color = c
-for name, ob in copies: bake_colors(name, ob)
+for name, ob in copies:
+    if name != 'FaceMask': bake_colors(name, ob)
 # 臉上的小零件（眼睛、眉毛、嘴巴、腮紅、校徽）不減面，不然會變形
-PROTECT = ('EyeWhite', 'Iris', 'Pupil', 'Shine', 'Brow', 'Blush', 'Mouth', 'Emblem')
+PROTECT = ('EyeWhite', 'Iris', 'Pupil', 'Shine', 'Brow', 'Blush', 'Mouth', 'Emblem', 'Lace')
 for name, ob in copies:
     if name.startswith(PROTECT):
         ob.vertex_groups.new(name='Protect').add([v.index for v in ob.data.vertices], 1.0, 'REPLACE')
@@ -75,7 +76,14 @@ out = nt.nodes.new('ShaderNodeOutputMaterial'); bsdf = nt.nodes.new('ShaderNodeB
 vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'
 bsdf.inputs['Roughness'].default_value = 1.0
 nt.links.new(vc.outputs['Color'], bsdf.inputs['Base Color']); nt.links.new(bsdf.outputs[0], out.inputs[0])
-for _, ob in copies:
+for name, ob in copies:
+    if name == 'FaceMask':      # 臉：標準材質＋貼圖（glb 會內嵌這張圖）
+        src_m = ob.data.materials[0]; fm = bpy.data.materials.get(src_m.name + '_Export') or bpy.data.materials.new(src_m.name + '_Export')
+        fm.use_nodes = True; ft = fm.node_tree; ft.nodes.clear()
+        o2 = ft.nodes.new('ShaderNodeOutputMaterial'); p2 = ft.nodes.new('ShaderNodeBsdfPrincipled'); t2 = ft.nodes.new('ShaderNodeTexImage')
+        t2.image = bpy.data.images.load(src_m['tex'], check_existing=True); p2.inputs['Roughness'].default_value = 1.0
+        ft.links.new(t2.outputs['Color'], p2.inputs['Base Color']); ft.links.new(p2.outputs[0], o2.inputs[0])
+        ob.data.materials.clear(); ob.data.materials.append(fm); continue
     ob.data.materials.clear(); ob.data.materials.append(mat)
 
 # ------------------------------------------------------------
@@ -116,12 +124,12 @@ for w in weps: w.select_set(True)
 bpy.context.view_layer.objects.active = arm
 kw = dict(filepath=OUT, export_format='GLB', use_selection=True, export_animations=True, export_skins=True,
           export_yup=True, export_apply=False, export_animation_mode='ACTIONS', export_vertex_color='ACTIVE',
-          export_all_vertex_colors=False, export_materials='EXPORT')
+          export_all_vertex_colors=False, export_materials='EXPORT', export_image_format='JPEG', export_jpeg_quality=85)
 try:
     bpy.ops.export_scene.gltf(**kw)
 except TypeError as e:
     print('參數不支援，改用基本參數：', e)
-    for k in ('export_vertex_color', 'export_all_vertex_colors'): kw.pop(k, None)
+    for k in ('export_vertex_color', 'export_all_vertex_colors', 'export_jpeg_quality'): kw.pop(k, None)
     bpy.ops.export_scene.gltf(**kw)
 print('匯出', OUT, os.path.getsize(OUT) // 1024, 'KB')
 # 收尾：把遊戲版零件移掉，恢復動畫預覽
