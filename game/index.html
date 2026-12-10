@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1a1030">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="竹仁跑跑 3D 試玩：在真的 3D 操場繞圈跑，用竹竿把對手打飛！">
+<link rel="manifest" href="manifest.json">
+<title>竹仁跑跑 3D 試玩</title>
+<style>
+/* ============================================================
+   樣式：畫面固定橫式 16:9 的感覺，3D 畫面鋪滿整個視窗；介面避開瀏海（safe area）
+   ============================================================ */
+:root{--ink:#2b2118;--paper:#fdf6e3;--red:#c62828;--bamboo:#4f9a2c;--board:#2f5a3c;--gold:#f2b705;
+  --sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--sb:env(safe-area-inset-bottom);--st:env(safe-area-inset-top)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#stage canvas{position:fixed;inset:0;display:block}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:20}
+.scr.on{display:flex}
+
+/* 載入 */
+#load{background:var(--board);color:#f4f1e6;gap:16px;font-size:24px}
+#ldBar{width:min(60vw,420px);height:26px;border:4px solid var(--ink);border-radius:14px;background:#1d3a26;overflow:hidden}
+#ldFill{display:block;width:0;height:100%;background:repeating-linear-gradient(90deg,#8ed55a 0 40px,#2e6417 40px 44px);transition:width .2s}
+#ldTip{font-size:15px;color:#c9d8c4}
+
+/* 標題（沿用 2D 版的兩行漸層大字） */
+#title{background:linear-gradient(180deg,rgba(20,10,40,.15),rgba(20,10,40,.55))}
+.logo{margin:0;line-height:.95;font-weight:900;font-size:min(16vh,120px);letter-spacing:.04em;filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))}
+.logo span{display:block;position:relative;background:linear-gradient(180deg,#fff7c2 0%,#ffd23f 45%,#ff8a00 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  -webkit-text-stroke:0}
+.logo span.l2{background:linear-gradient(180deg,#e9fff1 0%,#7be08a 45%,#1f9e4a 100%);-webkit-background-clip:text;background-clip:text}
+.logo span::before{content:attr(data-t);position:absolute;inset:0;z-index:-1;color:#2a0a06;-webkit-text-stroke:14px #2a0a06}
+.badge{display:inline-block;margin-top:6px;padding:4px 14px;border-radius:8px;background:var(--red);color:#fff;font-weight:900;font-size:18px;border:3px solid var(--ink)}
+.btn{margin-top:22px;padding:12px 40px;font-size:26px;font-weight:900;color:var(--ink);background:var(--gold);border:4px solid var(--ink);border-radius:16px;box-shadow:0 6px 0 var(--ink);cursor:pointer}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
+.keys{margin-top:16px;color:#fff;font-size:15px;line-height:1.7;text-shadow:0 2px 3px #000}
+
+/* 畫面資訊 */
+#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:10}
+#hud.on{display:block}
+.chip{position:absolute;padding:6px 14px;border-radius:12px;background:var(--paper);border:3px solid var(--ink);font-weight:900;color:var(--ink);font-size:20px}
+#lap{left:calc(14px + var(--sl));top:calc(12px + var(--st))}
+#time{left:calc(14px + var(--sl));top:calc(60px + var(--st));font-size:17px}
+#rank{left:50%;transform:translateX(-50%);top:calc(12px + var(--st));background:var(--red);color:#fff;font-size:22px}
+#mini{position:absolute;right:calc(12px + var(--sr));top:calc(10px + var(--st));width:190px;height:96px;background:rgba(253,246,227,.75);border:3px solid var(--ink);border-radius:12px}
+#spdBar{position:absolute;left:calc(14px + var(--sl));top:calc(102px + var(--st));width:150px;height:12px;border:3px solid var(--ink);border-radius:8px;background:#fff8;overflow:hidden}
+#spd{display:block;height:100%;width:0;background:linear-gradient(90deg,#7be08a,#ffd23f,#ff5a3c)}
+#perf{position:absolute;right:calc(12px + var(--sr));top:calc(114px + var(--st));display:none;font:12px monospace;color:#fff;background:#0008;padding:3px 6px;border-radius:6px}
+#perf.on{display:block}
+#count{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:min(30vh,200px);font-weight:900;color:#ffd23f;
+  -webkit-text-stroke:8px #2a0a06;paint-order:stroke;z-index:15;pointer-events:none}
+#count.on{display:flex}
+
+/* 手機操作：左半邊整塊是搖桿區（按哪裡搖桿就出現在哪裡），右下三顆按鈕 */
+#ctl{position:fixed;inset:0;display:none;z-index:12}
+#ctl.on{display:block}
+#joyZone{position:absolute;left:0;top:25%;width:50%;bottom:0}
+#joyBase{position:fixed;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;background:rgba(255,255,255,.22);border:4px solid rgba(42,10,6,.6);display:none;pointer-events:none}
+#joyBase.on{display:block}
+#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:#fdf6e3;border:4px solid var(--ink)}
+.rb{position:absolute;width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;
+  color:var(--ink);background:var(--paper);border:4px solid var(--ink);box-shadow:0 5px 0 var(--ink)}
+.rb:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}
+#bL{right:calc(186px + var(--sr));bottom:calc(30px + var(--sb))}
+#bR{right:calc(98px + var(--sr));bottom:calc(66px + var(--sb))}
+#bUp{right:calc(18px + var(--sr));bottom:calc(140px + var(--sb));background:var(--gold)}
+
+/* 手機拿直的提示 */
+#rotate{background:var(--board);color:#fff;font-size:22px;gap:18px;z-index:40}
+#rotate .ph{width:70px;height:120px;border:6px solid #fff;border-radius:14px;animation:turn 1.6s ease-in-out infinite}
+@keyframes turn{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+
+/* 結算 */
+#result{background:rgba(20,10,40,.55);color:#fff}
+#resTitle{font-size:min(12vh,72px);font-weight:900;color:#ffd23f;-webkit-text-stroke:6px #2a0a06;paint-order:stroke}
+#resTime{font-size:26px;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="load" class="scr on"><div>操場整理中…</div><div id="ldBar"><i id="ldFill"></i></div><div id="ldTip">竹仁跑跑 3D 試玩</div></div>
+
+<div id="title" class="scr">
+  <h1 class="logo"><span class="l1" data-t="竹仁">竹仁</span><span class="l2" data-t="跑跑">跑跑</span></h1>
+  <div class="badge">3D 試玩版</div>
+  <button class="btn" id="bStart">開始比賽</button>
+  <div class="keys">電腦：←→ 或 AD 移動、↑ 衝刺、↓ 放慢、Z 左打、C 右打（F 顯示效能）<br>手機：打橫玩，左半邊按住拖動移動，右下按鈕出招</div>
+</div>
+
+<div id="hud">
+  <div class="chip" id="lap">第 1 / 3 圈</div>
+  <div class="chip" id="time">0:00.0</div>
+  <div id="spdBar"><i id="spd"></i></div>
+  <div class="chip" id="rank">第 1 名</div>
+  <canvas id="mini" width="380" height="192"></canvas>
+  <div id="perf"></div>
+</div>
+<div id="count"></div>
+
+<div id="ctl">
+  <div id="joyZone"></div>
+  <div id="joyBase"><div id="knob"></div></div>
+  <div class="rb" id="bL">左打</div>
+  <div class="rb" id="bR">右打</div>
+  <div class="rb" id="bUp">衝刺</div>
+</div>
+
+<div id="rotate" class="scr"><div class="ph"></div><div>請把手機轉橫來玩</div></div>
+
+<div id="result" class="scr">
+  <div id="resTitle">終點！</div>
+  <div id="resTime"></div>
+  <button class="btn" id="bAgain">再跑一次</button>
+</div>
+
+<!-- 遊戲程式：src/main.js 用 esbuild 和 three.js 打包成一個檔（見 build.sh） -->
+<script src="game.js"></script>
+</body>
+</html>

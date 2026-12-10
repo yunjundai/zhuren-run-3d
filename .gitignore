@@ -1,0 +1,6 @@
+node_modules/
+blender/renders/
+*.blend1
+__pycache__/
+game/tools/viewer.bundle.js
+.DS_Store
