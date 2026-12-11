@@ -6,129 +6,199 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a1030">
+<meta name="apple-mobile-web-app-title" content="竹仁跑跑3D">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="竹仁跑跑 3D 試玩：在真的 3D 操場繞圈跑，用竹竿把對手打飛！">
+<meta name="description" content="竹仁跑跑 3D：運動會大亂鬥！在 3D 操場繞圈跑三圈，把考卷小怪、怪人、段考大魔王全部打飛！">
 <link rel="manifest" href="manifest.json">
-<title>竹仁跑跑 3D 試玩</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<title>竹仁跑跑 3D</title>
 <style>
 /* ============================================================
-   樣式：畫面固定橫式 16:9 的感覺，3D 畫面鋪滿整個視窗；介面避開瀏海（safe area）
+   樣式：橫式。3D 畫面鋪滿整個視窗（#stage）；
+   介面（記分板、按鈕、各個畫面）放在 #wrap：高度固定 540、寬度跟著螢幕比例，再等比縮放
+   主題沿用 2D 版：「竹仁國小運動會」——紅布條、黑板、學生證、成績單、竹子綠
    ============================================================ */
-:root{--ink:#2b2118;--paper:#fdf6e3;--red:#c62828;--bamboo:#4f9a2c;--board:#2f5a3c;--gold:#f2b705;
-  --sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--sb:env(safe-area-inset-bottom);--st:env(safe-area-inset-top)}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+:root{--ink:#2b2118;--paper:#fdf6e3;--red:#c62828;--bamboo:#4f9a2c;--bamboo-d:#2e6417;--board:#2f5a3c;--wood:#8a5a2e;--gold:#f2b705}
+html,body{margin:0;height:100%;background:#1c2a1f;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  font-family:"jf-openhuninn-2.0","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
 #stage canvas{position:fixed;inset:0;display:block}
-.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:20}
+#wrap{position:fixed;left:0;top:0;height:540px;transform-origin:0 0;overflow:hidden}
+#wrap *{touch-action:none}
+#resBody,#resBody *{touch-action:pan-y}
+#hud{position:absolute;left:0;top:0;pointer-events:none}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;color:var(--ink);text-align:center;z-index:5}
 .scr.on{display:flex}
+.pop{font-weight:900;color:#fff8e1;
+  text-shadow:-3px -3px 0 #1f4d2b,3px -3px 0 #1f4d2b,-3px 3px 0 #1f4d2b,3px 3px 0 #1f4d2b,0 -4px 0 #1f4d2b,0 4px 0 #1f4d2b,-4px 0 0 #1f4d2b,4px 0 0 #1f4d2b,5px 8px 0 #8e1b1b}
+.flags{position:absolute;left:-10px;right:-10px;height:46px;background:
+  conic-gradient(from 150deg at 50% 0,#e53935 0 60deg,transparent 0) 0 0/60px 40px repeat-x}
+.flags::after{content:"";position:absolute;inset:0;background:conic-gradient(from 150deg at 50% 0,#fdd835 0 60deg,transparent 0) 30px 0/60px 40px repeat-x;opacity:.95}
+.flags::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:#5b3716}
+.btn{font:inherit;font-size:26px;font-weight:900;padding:9px 36px;border:4px solid var(--ink);border-radius:12px;cursor:pointer;margin:6px;color:#fff;
+  background:linear-gradient(#e0473f,#b71c1c);box-shadow:inset 0 -6px 0 #7f1010,0 6px 0 var(--ink);letter-spacing:.1em;text-shadow:0 2px 0 #7f1010}
+.btn:active{transform:translateY(4px);box-shadow:inset 0 -3px 0 #7f1010,0 2px 0 var(--ink)}
+.btn.g{background:linear-gradient(#66b93a,var(--bamboo-d));box-shadow:inset 0 -6px 0 #1d420e,0 6px 0 var(--ink);text-shadow:0 2px 0 #1d420e}
+.btn.b{background:linear-gradient(#c08a52,var(--wood));box-shadow:inset 0 -6px 0 #5b3716,0 6px 0 var(--ink);text-shadow:0 2px 0 #5b3716}
+.cloth{position:relative;background:var(--red);color:#fff;font-weight:900;padding:16px 34px 18px;border:3px solid #7f1010;box-shadow:6px 8px 0 #0004;
+  background-image:repeating-linear-gradient(90deg,#fff1 0 2px,transparent 2px 22px)}
+.cloth::before,.cloth::after{content:"";position:absolute;top:-60px;width:3px;height:60px;background:#6d4c2f}
+.cloth::before{left:24px}.cloth::after{right:24px}
+
+/* 標題（橫式）：左邊標題與按鈕，右邊 Blender 高畫質立繪；背後是 3D 操場上大家在跑 */
+#title{background:linear-gradient(90deg,rgba(18,40,24,.62) 0%,rgba(18,40,24,.35) 45%,rgba(0,0,0,0) 70%);align-items:flex-start;padding-left:5%}
+#title .flags{top:0}
+#title .col{display:flex;flex-direction:column;align-items:center;width:min(520px,52%)}
+#title .edition{font-size:20px;letter-spacing:.2em;padding:7px 22px 8px;transform:rotate(-2deg);animation:swing 3s ease-in-out infinite;margin-top:26px}
+@keyframes swing{50%{transform:rotate(2deg)}}
+#title .logo{filter:drop-shadow(4px 0 0 #2a0a06) drop-shadow(-4px 0 0 #2a0a06) drop-shadow(0 4px 0 #2a0a06) drop-shadow(0 -4px 0 #2a0a06);margin:12px 0 0;font-size:104px;line-height:1.0;font-weight:900;letter-spacing:.04em;animation:logoPop .7s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes logoPop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+#title .logo span{display:block;position:relative;-webkit-background-clip:text;background-clip:text;color:transparent}
+#title .logo span::before,#title .logo span::after{content:attr(data-t);position:absolute;left:0;right:0;top:0;z-index:-1;background:none}
+#title .logo span::before{color:#2a0a06;-webkit-text-stroke:22px #2a0a06;transform:translate(5px,8px)}
+#title .logo span::after{color:#fff;-webkit-text-stroke:10px #fff}
+#title .logo .l1{background-image:linear-gradient(#fffbe0 12%,#ffd23f 48%,#ff8a1f 88%)}
+#title .logo .l2{background-image:linear-gradient(#f0fff4 8%,#7df0c9 38%,#1fb5b5 70%,#0b6f6f 100%)}
+#title .badge3d{margin-top:6px;padding:2px 14px;border-radius:8px;background:var(--red);color:#fff;font-weight:900;font-size:17px;border:3px solid var(--ink)}
+#title .sub{font-size:16px;margin:10px 0 6px;background:var(--paper);border:3px solid var(--ink);border-radius:10px;padding:7px 14px;line-height:1.5;box-shadow:4px 5px 0 #0003;transform:rotate(1deg)}
+.keys{margin:8px 0 0;font-size:13px;line-height:1.6;color:#f4f1e6;background:var(--board);padding:6px 14px;border-radius:8px;border:5px solid var(--wood);box-shadow:0 4px 0 #5b3716}
+.poster{position:absolute;bottom:0;height:520px;pointer-events:none;filter:drop-shadow(0 10px 18px rgba(0,0,0,.35))}
+#title .poster{right:3%}
+
+/* 選角：學生證（7 張排一排） */
+#select{background:linear-gradient(rgba(47,90,60,.96),rgba(34,64,43,.96));justify-content:flex-start;padding-top:44px}
+#select .flags{top:0}
+#select h2{font-size:34px;margin:0 0 8px}
+#cards{display:flex;gap:9px;padding:0 12px;justify-content:center}
+.card{width:112px;background:var(--paper);border:3px solid var(--ink);border-radius:10px;padding:0 0 4px;cursor:pointer;transition:transform .12s;overflow:hidden;box-shadow:3px 4px 0 #0005}
+.card::before{content:"竹仁國小 學生證";display:block;background:var(--bamboo);color:#fff;font-size:10px;letter-spacing:.05em;padding:3px 0;border-bottom:2px solid var(--ink)}
+.card .pic{width:94px;height:94px;margin:5px auto 0;display:block;object-fit:cover;background:#d7ecd0;border:2px solid var(--ink);border-radius:6px}
+.card .nm{font-size:18px;margin:2px 0 0;color:var(--ink);text-shadow:none;display:block}
+.card.sel{transform:translateY(-4px) rotate(-2deg);border-color:var(--red);box-shadow:0 0 0 4px var(--gold),3px 6px 0 #0006}
+.card.sel::before{background:var(--red)}
+#selRow{display:flex;gap:14px;align-items:stretch;margin:12px 14px 0;width:min(900px,94%)}
+#detail{flex:1;background:var(--paper) repeating-linear-gradient(transparent 0 25px,#c7d7e8 25px 26px);border:3px solid var(--ink);border-radius:8px;padding:6px 16px 8px 40px;min-height:100px;text-align:left;position:relative;box-shadow:4px 5px 0 #0005}
+#detail::before{content:"";position:absolute;left:24px;top:0;bottom:0;width:2px;background:#e57373}
+#detail .dn{font-size:24px;color:var(--ink);text-shadow:none}
+#detail .dn span{color:var(--red)}
+#detail .mv{font-size:15px;line-height:1.5;color:var(--ink)}
+#detail .mv b{color:var(--bamboo-d)}#detail .mv i{font-style:normal;color:#c2185b;font-weight:900}
+#rivals{width:230px;font-size:13px;color:#f4f1e6;line-height:1.55;text-align:left;display:flex;flex-direction:column;justify-content:center}
+
+/* 暫停：黑板 */
+#pause{background:#000a;z-index:6}
+#pause .boardbox{background:var(--board);border:12px solid var(--wood);border-radius:10px;padding:22px 30px;box-shadow:0 8px 0 #5b3716}
+
+/* 結算：成績單＋獎狀，左邊立繪 */
+#result{background:#000a;padding-left:22%}
+#result .poster{left:2%;height:470px}
+.sheet{width:500px;background:var(--paper);border:3px solid var(--ink);border-radius:6px;box-shadow:6px 8px 0 #0006;padding:10px 18px 8px;position:relative}
+.sheet h2{margin:0;font-size:28px;color:var(--red);letter-spacing:.3em}
+.sheet .stampR{position:absolute;right:18px;top:10px;width:70px;height:70px;border:4px solid var(--red);border-radius:50%;color:var(--red);font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;transform:rotate(-16deg);opacity:.85;line-height:1.1}
+#resT{font-size:21px;margin:6px 0 2px;color:var(--ink)}
+#resBody{font-size:15px;line-height:1.4;margin:6px 0 4px;max-height:330px;overflow:auto;color:var(--ink)}
+#resBody table{border-collapse:collapse;margin:0 auto;width:100%}
+#resBody td{padding:1px 6px;border-bottom:1px dashed #c9b99a}
+#resBody tr.me td{background:#fff3b0;font-weight:900}
+.cert{border:6px double #b8860b;background:#fffdf3;padding:6px 10px;margin-bottom:6px}
+.cert b{font-size:24px;color:#b8860b;letter-spacing:.4em}
+
+/* 操作：左下搖桿、右下方形按鈕（同 2D 版） */
+#ctl{position:absolute;inset:0;pointer-events:none;display:none;z-index:3}
+#ctl.on{display:block}
+#joy{position:absolute;left:calc(26px + env(safe-area-inset-left));bottom:24px;width:150px;height:150px;border-radius:50%;background:radial-gradient(#fdf6e3aa 0 58%,#fdf6e377 59%);border:5px solid var(--ink);box-shadow:inset 0 0 0 6px #4f9a2c88;pointer-events:auto}
+#joy::before{content:"";position:absolute;inset:16px;border-radius:50%;border:3px dashed #2e641766}
+#knob{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#b6f07c,var(--bamboo) 55%,var(--bamboo-d));border:4px solid var(--ink);box-shadow:inset 0 -5px 0 #1d420e}
+#joy .ar{position:absolute;left:50%;transform:translateX(-50%);color:var(--ink);font-size:14px;font-weight:900}
+.rb{position:absolute;border:4px solid var(--ink);color:var(--ink);font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;font-size:17px;line-height:1.15;border-radius:20px}
+.rb small{font-size:11px}
+.rb.on{transform:translateY(4px)}
+#bAtkL,#bAtkR{bottom:22px;width:92px;height:84px;background:linear-gradient(var(--paper),#e9dcc0);box-shadow:inset 0 -6px 0 #c9b99a,0 6px 0 var(--ink);font-size:20px}
+#bAtkL{right:calc(126px + env(safe-area-inset-right))}#bAtkR{right:calc(22px + env(safe-area-inset-right))}
+#bAtkL b,#bAtkR b{font-size:26px;color:var(--red);line-height:1}
+#bSp{right:calc(22px + env(safe-area-inset-right));bottom:124px;width:92px;height:76px;border-radius:50% 50% 20px 20px;background:linear-gradient(#ffe48a,var(--gold));box-shadow:inset 0 -6px 0 #b8860b,0 6px 0 var(--ink)}
+#bSp.full{animation:pul .45s infinite alternate}
+@keyframes pul{to{box-shadow:inset 0 -6px 0 #b8860b,0 6px 0 var(--ink),0 0 22px 10px #ffd54f}}
+#bDash{right:calc(126px + env(safe-area-inset-right));bottom:124px;width:92px;height:62px;background:linear-gradient(#8fd0f7,#3f97d4);box-shadow:inset 0 -6px 0 #23638f,0 6px 0 var(--ink);color:#fff;text-shadow:0 2px 0 #23638f}
+#tops{position:absolute;right:calc(12px + env(safe-area-inset-right));top:112px;display:flex;gap:6px;pointer-events:auto;z-index:4}
+#tops div{width:40px;height:34px;border-radius:8px;background:var(--paper);border:3px solid var(--ink);color:var(--ink);font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 0 var(--ink)}
 
 /* 載入 */
-#load{background:var(--board);color:#f4f1e6;gap:16px;font-size:24px}
-#ldBar{width:min(60vw,420px);height:26px;border:4px solid var(--ink);border-radius:14px;background:#1d3a26;overflow:hidden}
-#ldFill{display:block;width:0;height:100%;background:repeating-linear-gradient(90deg,#8ed55a 0 40px,#2e6417 40px 44px);transition:width .2s}
-#ldTip{font-size:15px;color:#c9d8c4}
+#load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#f4f1e6;font-size:28px;background:var(--board);z-index:9}
+#ldBar{width:400px;height:32px;box-sizing:border-box;border:4px solid var(--ink);border-radius:16px;background:#1d3a26;overflow:hidden}
+#ldFill{display:block;width:0;height:100%;background:repeating-linear-gradient(90deg,#8ed55a 0 46px,#2e6417 46px 50px);transition:width .25s}
+#ldTip{font-size:17px;color:#c9d8c4}
 
-/* 標題（沿用 2D 版的兩行漸層大字） */
-#title{background:linear-gradient(180deg,rgba(20,10,40,.15),rgba(20,10,40,.55))}
-.logo{margin:0;line-height:.95;font-weight:900;font-size:min(16vh,120px);letter-spacing:.04em;filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))}
-.logo span{display:block;position:relative;background:linear-gradient(180deg,#fff7c2 0%,#ffd23f 45%,#ff8a00 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  -webkit-text-stroke:0}
-.logo span.l2{background:linear-gradient(180deg,#e9fff1 0%,#7be08a 45%,#1f9e4a 100%);-webkit-background-clip:text;background-clip:text}
-.logo span::before{content:attr(data-t);position:absolute;inset:0;z-index:-1;color:#2a0a06;-webkit-text-stroke:14px #2a0a06}
-.badge{display:inline-block;margin-top:6px;padding:4px 14px;border-radius:8px;background:var(--red);color:#fff;font-weight:900;font-size:18px;border:3px solid var(--ink)}
-.btn{margin-top:22px;padding:12px 40px;font-size:26px;font-weight:900;color:var(--ink);background:var(--gold);border:4px solid var(--ink);border-radius:16px;box-shadow:0 6px 0 var(--ink);cursor:pointer}
-.btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
-.keys{margin-top:16px;color:#fff;font-size:15px;line-height:1.7;text-shadow:0 2px 3px #000}
-
-/* Blender 算的高畫質立繪（標題、結算） */
-.poster{position:absolute;bottom:0;height:min(86vh,640px);pointer-events:none;filter:drop-shadow(0 10px 18px rgba(0,0,0,.35))}
-#title .poster{right:max(2vw,var(--sr))}
-@media (min-aspect-ratio:4/3){#title{padding-right:min(34vw,440px)}#result{padding-left:min(30vw,380px)}}
-#result .poster{left:max(3vw,var(--sl));height:min(80vh,600px)}
-@media (max-aspect-ratio:4/3){.poster{opacity:.35}}
-
-/* 畫面資訊 */
-#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:10}
-#hud.on{display:block}
-.chip{position:absolute;padding:6px 14px;border-radius:12px;background:var(--paper);border:3px solid var(--ink);font-weight:900;color:var(--ink);font-size:20px}
-#lap{left:calc(14px + var(--sl));top:calc(12px + var(--st))}
-#time{left:calc(14px + var(--sl));top:calc(60px + var(--st));font-size:17px}
-#rank{left:50%;transform:translateX(-50%);top:calc(12px + var(--st));background:var(--red);color:#fff;font-size:22px}
-#mini{position:absolute;right:calc(12px + var(--sr));top:calc(10px + var(--st));width:190px;height:96px;background:rgba(253,246,227,.75);border:3px solid var(--ink);border-radius:12px}
-#spdBar{position:absolute;left:calc(14px + var(--sl));top:calc(102px + var(--st));width:150px;height:12px;border:3px solid var(--ink);border-radius:8px;background:#fff8;overflow:hidden}
-#spd{display:block;height:100%;width:0;background:linear-gradient(90deg,#7be08a,#ffd23f,#ff5a3c)}
-#perf{position:absolute;right:calc(12px + var(--sr));top:calc(114px + var(--st));display:none;font:12px monospace;color:#fff;background:#0008;padding:3px 6px;border-radius:6px}
-#perf.on{display:block}
-#count{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:min(30vh,200px);font-weight:900;color:#ffd23f;
-  -webkit-text-stroke:8px #2a0a06;paint-order:stroke;z-index:15;pointer-events:none}
-#count.on{display:flex}
-
-/* 手機操作：左半邊整塊是搖桿區（按哪裡搖桿就出現在哪裡），右下三顆按鈕 */
-#ctl{position:fixed;inset:0;display:none;z-index:12}
-#ctl.on{display:block}
-#joyZone{position:absolute;left:0;top:25%;width:50%;bottom:0}
-#joyBase{position:fixed;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;background:rgba(255,255,255,.22);border:4px solid rgba(42,10,6,.6);display:none;pointer-events:none}
-#joyBase.on{display:block}
-#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:#fdf6e3;border:4px solid var(--ink)}
-.rb{position:absolute;width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;
-  color:var(--ink);background:var(--paper);border:4px solid var(--ink);box-shadow:0 5px 0 var(--ink)}
-.rb:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}
-#bL{right:calc(186px + var(--sr));bottom:calc(30px + var(--sb))}
-#bR{right:calc(98px + var(--sr));bottom:calc(66px + var(--sb))}
-#bUp{right:calc(18px + var(--sr));bottom:calc(140px + var(--sb));background:var(--gold)}
-
-/* 手機拿直的提示 */
-#rotate{background:var(--board);color:#fff;font-size:22px;gap:18px;z-index:40}
+/* 手機拿直的：提示轉橫 */
+#rotate{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--board);color:#fff;font-size:22px;z-index:50}
+#rotate.on{display:flex}
 #rotate .ph{width:70px;height:120px;border:6px solid #fff;border-radius:14px;animation:turn 1.6s ease-in-out infinite}
 @keyframes turn{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
-
-/* 結算 */
-#result{background:rgba(20,10,40,.55);color:#fff}
-#resTitle{font-size:min(12vh,72px);font-weight:900;color:#ffd23f;-webkit-text-stroke:6px #2a0a06;paint-order:stroke}
-#resTime{font-size:26px;margin-top:6px}
 </style>
 </head>
 <body>
 <div id="stage"></div>
+<div id="wrap">
+  <canvas id="hud"></canvas>
+  <div id="ctl">
+    <div id="joy"><div class="ar" style="top:5px">衝刺</div><div class="ar" style="bottom:5px">放慢</div><div id="knob"></div></div>
+    <div class="rb" id="bAtkL" data-k="atkl"><b>◀</b>左打</div>
+    <div class="rb" id="bAtkR" data-k="atkr"><b>▶</b>右打</div>
+    <div class="rb" id="bSp" data-k="sp">絕招<small id="spPct">0%</small></div>
+    <div class="rb" id="bDash" data-k="up">衝刺</div>
+  </div>
+  <div id="tops"><div id="bMute">🔊</div><div id="bPause">❚❚</div></div>
 
-<div id="load" class="scr on"><div>操場整理中…</div><div id="ldBar"><i id="ldFill"></i></div><div id="ldTip">竹仁跑跑 3D 試玩</div></div>
+  <div id="title" class="scr">
+    <div class="flags"></div>
+    <img class="poster" src="img/arin_poster.webp" alt="">
+    <div class="col">
+      <div class="cloth edition">竹仁國小 年度運動會</div>
+      <h1 class="logo"><span class="l1" data-t="竹仁">竹仁</span><span class="l2" data-t="跑跑">跑跑</span></h1>
+      <div class="badge3d">3D 版</div>
+      <div class="sub">運動會大亂鬥！繞操場跑三圈<br>把考卷小怪、怪人、段考大魔王全部打飛！</div>
+      <button class="btn" id="bStart">報名參賽</button>
+      <div class="keys">手機：打橫玩，左邊搖桿移動（往上推衝刺）・右邊按鈕出招<br>電腦：方向鍵／WASD、Z 左打、C 右打、X 絕招、M 靜音</div>
+    </div>
+  </div>
 
-<div id="title" class="scr">
-  <img class="poster" src="img/arin_poster.webp" alt="">
-  <h1 class="logo"><span class="l1" data-t="竹仁">竹仁</span><span class="l2" data-t="跑跑">跑跑</span></h1>
-  <div class="badge">3D 試玩版</div>
-  <button class="btn" id="bStart">開始比賽</button>
-  <div class="keys">電腦：←→ 或 AD 移動、↑ 衝刺、↓ 放慢、Z 左打、C 右打（F 顯示效能）<br>手機：打橫玩，左半邊按住拖動移動，右下按鈕出招</div>
+  <div id="select" class="scr">
+    <div class="flags"></div>
+    <h2 class="pop">選擇你的選手</h2>
+    <div id="cards"></div>
+    <div id="selRow">
+      <div id="detail"></div>
+      <div id="rivals">沒選到的同學都會變成對手！<br>怪物：考卷小怪・午睡枕頭怪・竹林蚊子怪・營養午餐怪・段考大魔王</div>
+    </div>
+    <div style="margin-top:8px"><button class="btn" id="bGo">上場比賽！</button></div>
+  </div>
+
+  <div id="pause" class="scr">
+    <div class="boardbox">
+      <h2 class="pop" style="margin:0 0 14px;font-size:38px">暫停中</h2>
+      <button class="btn g" id="bResume">繼續比賽</button>
+      <button class="btn b" id="bQuit">回選手區</button>
+    </div>
+  </div>
+
+  <div id="result" class="scr">
+    <img class="poster" src="img/arin_win.webp" alt="" id="resPoster">
+    <div class="sheet">
+      <div class="stampR" id="resStamp">完賽</div>
+      <h2>成績單</h2>
+      <div id="resT">終點！</div>
+      <div id="resBody"></div>
+    </div>
+    <div style="margin-top:8px"><button class="btn g" id="bAgain">再跑一次</button><button class="btn b" id="bSel">換選手</button></div>
+  </div>
+
+  <div id="load"><div>操場整理中… <span id="ldPct">0%</span></div><div id="ldBar"><i id="ldFill"></i></div><div id="ldTip">點一下畫面可以開啟音效</div></div>
 </div>
+<div id="rotate"><div class="ph"></div><div>請把手機轉橫來玩</div></div>
 
-<div id="hud">
-  <div class="chip" id="lap">第 1 / 3 圈</div>
-  <div class="chip" id="time">0:00.0</div>
-  <div id="spdBar"><i id="spd"></i></div>
-  <div class="chip" id="rank">第 1 名</div>
-  <canvas id="mini" width="380" height="192"></canvas>
-  <div id="perf"></div>
-</div>
-<div id="count"></div>
-
-<div id="ctl">
-  <div id="joyZone"></div>
-  <div id="joyBase"><div id="knob"></div></div>
-  <div class="rb" id="bL">左打</div>
-  <div class="rb" id="bR">右打</div>
-  <div class="rb" id="bUp">衝刺</div>
-</div>
-
-<div id="rotate" class="scr"><div class="ph"></div><div>請把手機轉橫來玩</div></div>
-
-<div id="result" class="scr">
-  <img class="poster" src="img/arin_win.webp" alt="">
-  <div id="resTitle">終點！</div>
-  <div id="resTime"></div>
-  <button class="btn" id="bAgain">再跑一次</button>
-</div>
-
+<!-- 2D 版的角色、怪物、投射物、特效逐格圖（還沒有 3D 模型的會用這些圖在 3D 裡當看板） -->
+<script src="assets/cartoon/atlas_chars.js"></script>
+<script src="assets/cartoon/atlas_world.js"></script>
 <!-- 遊戲程式：src/main.js 用 esbuild 和 three.js 打包成一個檔（見 build.sh） -->
 <script src="game.js"></script>
 </body>
