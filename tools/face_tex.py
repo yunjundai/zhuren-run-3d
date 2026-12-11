@@ -5,7 +5,8 @@ from PIL import Image
 src, out = sys.argv[1], sys.argv[2]
 im = np.asarray(Image.open(src).convert('RGB')).astype(np.float32)
 H, W, _ = im.shape
-SKIN = np.array([0xF2, 0xC2, 0x9B], np.float32)
+# 第 3 個參數可指定膚色（例如 '#DFA47C'），預設阿仁的膚色
+SKIN = np.array([int((sys.argv[3] if len(sys.argv) > 3 else '#F2C29B').lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
 # 背景色：四個角落的中位數
 corners = np.concatenate([im[:40, :40].reshape(-1, 3), im[:40, -40:].reshape(-1, 3), im[-40:, :40].reshape(-1, 3), im[-40:, -40:].reshape(-1, 3)])
 bg = np.median(corners, axis=0)

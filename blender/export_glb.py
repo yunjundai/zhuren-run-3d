@@ -64,7 +64,7 @@ def bake_colors(name, ob):
 for name, ob in copies:
     if name != 'FaceMask': bake_colors(name, ob)
 # 臉上的小零件（眼睛、眉毛、嘴巴、腮紅、校徽）不減面，不然會變形
-PROTECT = ('EyeWhite', 'Iris', 'Pupil', 'Shine', 'Brow', 'Blush', 'Mouth', 'Emblem', 'Lace')
+PROTECT = ('EyeWhite', 'Iris', 'Pupil', 'Shine', 'Brow', 'Blush', 'Mouth', 'Emblem', 'Lace', 'Glasses', 'Hairclip')
 for name, ob in copies:
     if name.startswith(PROTECT):
         ob.vertex_groups.new(name='Protect').add([v.index for v in ob.data.vertices], 1.0, 'REPLACE')
