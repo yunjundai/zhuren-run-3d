@@ -63,4 +63,6 @@ window.__zr = {
   race: k => { heroSel = k || heroSel; $('title').classList.remove('on'); $('select').classList.remove('on'); go(); },
   skip: d => { S.me.dist += d; }, count0: () => { S.count = 0; },
   perf: on => { perfOn = on; },
+  sp: () => { S.me.gauge = 100; special(S.me); },
+  spAll: () => S.R.filter(r => r.isHero).forEach(r => { r.gauge = 100; special(r); }),
 };

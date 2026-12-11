@@ -32,6 +32,15 @@ c3 = rep(c3, "const IMG = {};", "const IMG = {};\n// 已經有 3D 模型的角�
          "const PORT_SRC = k => PORT3D[k] || ((AC_[k] && AC_[k].portrait) || '').replace(/\\.png$/, '.webp');")
 c3 = rep(c3, "jobs.push(loadImg('port_' + id, c.portrait));", "jobs.push(loadImg('port_' + id, PORT3D[id] || c.portrait));")
 
+# 第 6 章：7 位選手都從起跑線同一個位置出發（2D 版對手是前後錯開的）
+CH['6'] = rep(CH['6'], "rivals.forEach((k, i) => R.push(makeRunner(k, false, [0, 5, 3, 1, 4, 2][i], [900, 1500, 300, 600, 1200, 2000][i])));",
+  "rivals.forEach((k, i) => R.push(makeRunner(k, false, 0, 0)));\n"
+  "  // 3D 版：7 位選手並排站在起跑線上（自己在中間），怪物照 2D 版在前面等\n"
+  "  [me, ...R].forEach((r, i) => { r.dist = 0; r.x = -0.9 + [3, 2, 4, 1, 5, 0, 6][i] * 0.3; });")
+
+# 第 9 章：自己放絕招時改用 3D 版的絕招特寫（第 13-2 章），不再跳中間的大字
+CH['9'] = rep(CH['9'], "if (r.isPlayer) { flash = .25; S.msg = { t: '絕招・' + d.label + '！', life: 1.6 }; shake = .2; }", "if (r.isPlayer) { flash = .25; shake = .2; }")
+
 # 第 14 章：介面改成橫式版面
 c14 = CH['14']
 c14 = rep(c14, "const x = 6, y = 6, w = W - 12, h = 92;", "const x = 6, y = 6, w = Math.min(W - 12, 560), h = 92;")
@@ -58,7 +67,7 @@ c15 = rep(c15, "$('result').classList.add('on'); $('ctl').classList.remove('on')
 c15 = re.sub(r"// 依照螢幕大小等比縮放 540x960 畫面\nfunction fit\(\).*?\naddEventListener\('resize', fit\); fit\(\);\n", "", c15, flags=re.S)
 assert 'function fit' not in c15
 
-view = open(__file__.replace('assemble.py', 'part_view3d.js'), encoding='utf-8').read()
+view = open(__file__.replace('assemble.py', 'part_view3d.js'), encoding='utf-8').read() + open(__file__.replace('assemble.py', 'part_special3d.js'), encoding='utf-8').read()
 head = open(__file__.replace('assemble.py', 'part_head.js'), encoding='utf-8').read()
 foot = open(__file__.replace('assemble.py', 'part_foot.js'), encoding='utf-8').read()
 body = head + c1 + CH['2'] + c3 + CH['4'] + CH['5'] + CH['6'] + CH['7'] + CH['8'] + CH['9'] + CH['10'] + CH['11'] + view + c14 + c142 + CH['14-3'] + c15 + foot

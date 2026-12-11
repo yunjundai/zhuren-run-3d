@@ -322,6 +322,7 @@ function sheetSprite(map, keyName, def) {
 function updateProjFx() {
   for (const v of projViews.values()) v.seen = false;
   for (const p of S.proj) {
+    if (PROJ3D.has(p.k)) continue;            // 有 3D 版（第 13-2 章）
     const def = (AW.proj || {})[p.k]; if (!def) continue;
     const v = sheetSprite(projViews, { obj: p, tex: 'proj_' + p.k }, def); if (!v) continue;
     const fw = def.frameW || def.w, fh = def.frameH || def.h, n = def.frames || 1;
@@ -334,7 +335,7 @@ function updateProjFx() {
   for (const [o, v] of projViews) if (!v.seen) { scene.remove(v.sp); projViews.delete(o); }
   for (const v of fxViews.values()) v.seen = false;
   for (const f of S.fx) {
-    if (f.k === 'swoosh' || f.k === 'tag' || f.k === 'zzz') continue;
+    if (f.k === 'swoosh' || f.k === 'tag' || f.k === 'zzz' || (f.big && f.k === 'ring')) continue;
     const def = (AW.fx || {})[f.k]; if (!def) continue;
     const v = sheetSprite(fxViews, { obj: f, tex: 'fx_' + f.k }, def); if (!v) continue;
     const fw = def.frameW || def.w, fh = def.frameH || def.h, n = def.frames || 1, pr = f.t / f.life;
@@ -349,13 +350,14 @@ function updateProjFx() {
 
 /* ---------- 鏡頭：貼在主角背後低一點的位置（和 2D 版一樣近），衝刺時視角變廣 ---------- */
 const CAM_BACK = 2.5, CAM_UP = 1.55, CAM_AHEAD = 9;
-const eye = new THREE.Vector3(), look = new THREE.Vector3(); let camSnap = true;
+const eye = new THREE.Vector3(), look = new THREE.Vector3(); let camSnap = true, camX = null;
 function updateCamera(dt) {
   const me = S.me, back = CAM_BACK / KM, ahead = CAM_AHEAD / KM;
-  const want = wpos(me.dist - back, me.x * 0.82, 0); want.y = CAM_UP;
-  const lk = wpos(me.dist + ahead, me.x * 0.7, 0); lk.y = 0.55;
+  // 前後方向緊貼著主角（衝刺、放絕招時才不會被甩在後面），只有左右平滑跟過去
   const k = camSnap ? 1 : 1 - Math.exp(-9 * dt); camSnap = false;
-  eye.lerp(want, k); look.lerp(lk, k);
+  camX = camX == null || k === 1 ? me.x : camX + (me.x - camX) * k;
+  wpos(me.dist - back, camX * 0.82, 0, eye); eye.y = CAM_UP;
+  wpos(me.dist + ahead, camX * 0.7, 0, look); look.y = 0.55;
   camera.position.copy(eye);
   const pk = Math.exp(-punchT * 14) * Math.cos(punchT * 34);
   const side = new THREE.Vector3().subVectors(look, eye).cross(camera.up).normalize();
@@ -443,10 +445,10 @@ function drawMiniMap() {
 }
 let perfOn = false, fpsAcc = 0, fpsN = 0, fpsVal = 0;
 function render(dt) {
-  if (S !== viewsOf) { dropViews(); projViews.clear(); fxViews.clear(); viewsOf = S; camSnap = true; }
+  if (S !== viewsOf) { dropViews(); projViews.clear(); fxViews.clear(); proj3d.clear(); waves.clear(); cutin = null; viewsOf = S; camSnap = true; }
   for (const r of S.R) updateRunnerView(r, dt);
   for (const ob of OBS) updateObsView(ob);
-  updateProjFx();
+  updateProjFx(); updateProj3D(); updateWaves(); updateSpecialViews(dt);
   updateCamera(dt);
   effect.render(scene, camera);
   // 介面層
@@ -454,7 +456,7 @@ function render(dt) {
   projectRunners();
   drawWorldOverlay();
   if (flash > 0) { g.fillStyle = 'rgba(255,240,250,' + Math.min(.6, flash * 2) + ')'; g.fillRect(0, 0, W, H); }
-  if (!S.demo) { drawHUD(); drawMiniMap(); drawTutorial(); }
+  if (!S.demo) { drawCutin(dt); drawHUD(); drawMiniMap(); drawTutorial(); }
   fpsAcc += dt; fpsN++; if (fpsAcc > .5) { fpsVal = fpsN / fpsAcc; fpsAcc = fpsN = 0; }
   if (perfOn) { const i = renderer.info.render; g.font = '12px monospace'; g.fillStyle = '#000a'; g.fillRect(W - 250, H - 22, 240, 18); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(`${fpsVal.toFixed(0)} fps · ${i.calls} 次繪製 · ${(i.triangles / 1000).toFixed(0)}k 面`, W - 244, H - 9); }
 }
