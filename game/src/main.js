@@ -221,8 +221,9 @@ const AC_ = window.ATLAS_CHARS || {};
 const AW = window.ATLAS_WORLD || { props: {}, proj: {}, fx: {}, bg: {} };
 const IMG = {};
 // 已經有 3D 模型的角色，用 Blender 算的頭像與立繪
-const PORT3D = { arin: 'img/port_arin.webp' };
-const POSTER = { arin: 'img/arin_win.webp' };
+const HERO3D = ['arin', 'xiaozhu', 'ajie', 'xiaoqing', 'panghu', 'yuanyuan', 'teacher'];
+const PORT3D = Object.fromEntries(HERO3D.map(k => [k, 'img/port_' + k + '.webp']));
+const POSTER = Object.fromEntries(HERO3D.map(k => [k, 'img/' + k + '_win.webp']));
 const PORT_SRC = k => PORT3D[k] || ((AC_[k] && AC_[k].portrait) || '').replace(/\.png$/, '.webp');
 // 先載入旁邊同名的 .webp（檔案小很多，由 tools/make_webp.py 產生），沒有才用原本的 PNG
 function loadImg(key, src) {
@@ -1059,7 +1060,7 @@ function buildWorld() {
    - 有 3D 模型的角色（assets/models/<名字>.glb）：用模型，動作用阿仁那份（骨頭名稱相同）
    - 還沒有 3D 模型的：用 2D 版的逐格圖做成「永遠面向鏡頭的看板」
    ============================================================ */
-const MODEL_KEYS = ['arin'];                 // 已經有 3D 模型的角色（之後一個一個加進來）
+const MODEL_KEYS = ['arin', 'xiaozhu', 'ajie', 'xiaoqing', 'panghu', 'yuanyuan', 'teacher'];   // 已經有 3D 模型的角色
 const MODELS = {}; let CLIPS = null;
 const UPPER = new Set(['spine', 'chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR']);
 async function loadModels(onProgress) {
@@ -1067,11 +1068,10 @@ async function loadModels(onProgress) {
   await Promise.all(MODEL_KEYS.map(async k => {
     try {
       const gl = await loader.loadAsync('assets/models/' + k + '.glb');
-      MODELS[k] = gl;
-      if (!CLIPS && gl.animations.length) {
-        CLIPS = Object.fromEntries(gl.animations.map(c => [c.name, c]));
-        CLIPS.runLower = new THREE.AnimationClip('runLower', CLIPS.run.duration, CLIPS.run.tracks.filter(t => !UPPER.has(t.name.split('.')[0])));
-      }
+      // 每個角色用自己檔案裡的動作（骨頭名稱一樣，但每個人的骨頭長度不同，動作裡的位置資料要用自己的）
+      const C = Object.fromEntries(gl.animations.map(c => [c.name, c]));
+      C.runLower = new THREE.AnimationClip('runLower', C.run.duration, C.run.tracks.filter(t => !UPPER.has(t.name.split('.')[0])));
+      gl.clips = C; MODELS[k] = gl; CLIPS = CLIPS || C;
     } catch (e) { console.warn('模型載入失敗', k, e); }
     onProgress && onProgress(++n / MODEL_KEYS.length);
   }));
@@ -1103,12 +1103,13 @@ function makeModelView(r) {
   const wrap = addDyn(new THREE.Group()); wrap.add(root);
   const shadow = addDyn(new THREE.Mesh(shadowGeo, shadowMat));
   const mixer = new THREE.AnimationMixer(root), act = {};
-  for (const k of ['run', 'runLower', 'attack', 'idle']) act[k] = mixer.clipAction(CLIPS[k]);
+  const CL = gl.clips;
+  for (const k of ['run', 'runLower', 'attack', 'idle']) act[k] = mixer.clipAction(CL[k]);
   act.attack.setLoop(THREE.LoopOnce, 1); act.attack.clampWhenFinished = true;
   act.run.play(); act.runLower.play(); act.runLower.setEffectiveWeight(0);
-  act.run.time = Math.random() * CLIPS.run.duration; act.runLower.time = act.run.time;
+  act.run.time = Math.random() * CL.run.duration; act.runLower.time = act.run.time;
   const mats = []; root.traverse(o => { if (o.isMesh) mats.push(o.material); });
-  return { kind: 'model', wrap, root, mixer, act, pole, face, shadow, mats, atk: false, lean: 0, h: 1.25 };
+  return { kind: 'model', wrap, root, mixer, act, pole, face, shadow, mats, clips: CL, atk: false, lean: 0, h: r.key === 'teacher' ? 1.4 : 1.25 };
 }
 function makeSpriteView(r) {
   const mat = noOutline(new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.2 }));
@@ -1140,7 +1141,7 @@ function updateRunnerView(r, dt) {
     if (r.atkT > 0 && !v.atk && !r.ko) {
       v.atk = true; v.side = r.atkSide;
       const dur = ATK_T / (r.isPlayer ? 1.5 : 1);
-      v.act.attack.reset().setEffectiveTimeScale(CLIPS.attack.duration / dur / 1.1).setEffectiveWeight(1).play();
+      v.act.attack.reset().setEffectiveTimeScale(v.clips.attack.duration / dur / 1.1).setEffectiveWeight(1).play();
       v.act.run.setEffectiveWeight(0); v.act.runLower.setEffectiveWeight(1);
       if (v.pole) v.pole.visible = true;
     }
