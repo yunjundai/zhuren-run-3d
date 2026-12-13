@@ -31,9 +31,9 @@ function lanAddresses() {
     for (const a of list || []) {
       if (a.family !== 'IPv4' && a.family !== 4) continue;
       if (a.internal || a.address.startsWith('169.254.')) continue;
-      const virt = /vmware|virtual|vbox|hyper-v|vethernet|docker|wsl|loopback|bluetooth/i.test(name);
+      const virt = /vmware|virtual|vbox|hyper-v|vethernet|docker|wsl|loopback|bluetooth|^utun|^bridge|^awdl|^llw|^anpi/i.test(name);   // 虛擬網卡、Mac 的 VPN／AirDrop 介面
       const priv = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address);
-      out.push({ name, address: a.address, score: (priv ? 2 : 0) + (virt ? -3 : 0) + (/wi-?fi|wlan|無線/i.test(name) ? 1 : 0) });
+      out.push({ name, address: a.address, score: (priv ? 2 : 0) + (virt ? -3 : 0) + (/wi-?fi|wlan|無線|^en0$/i.test(name) ? 1 : 0) });
     }
   }
   return out.sort((a, b) => b.score - a.score);

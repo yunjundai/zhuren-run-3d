@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "bundle": "esbuild server.js --bundle --platform=node --target=node18 --loader:.html=text --outfile=dist/zhuren-host.js",
-    "build": "npm run bundle && pkg dist/zhuren-host.js -t node22-win-x64 -o \"dist/竹仁跑跑連線主機.exe\""
+    "build": "npm run bundle && pkg dist/zhuren-host.js -t node22-win-x64 -o \"dist/竹仁跑跑連線主機.exe\" --no-bytecode --public-packages \"*\" --public && pkg dist/zhuren-host.js -t node22-macos-arm64 -o \"dist/竹仁跑跑連線主機-mac\" --no-bytecode --public-packages \"*\" --public"
   },
   "keywords": [],
   "author": "",
