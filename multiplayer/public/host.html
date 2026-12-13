@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>竹仁跑跑 大螢幕（連線測試）</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#2f5a3f;color:#fbf6e9;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif}
+  header{display:flex;align-items:center;gap:24px;padding:18px 28px;background:#244832;border-bottom:4px solid #1a3324}
+  h1{margin:0;font-size:34px}
+  .sub{font-size:16px;opacity:.75}
+  main{display:grid;grid-template-columns:340px 1fr;gap:22px;padding:22px 28px}
+  .panel{background:#fbf6e9;color:#2a1a12;border:4px solid #1a3324;border-radius:20px;padding:18px}
+  #qr{background:#fff;border-radius:12px;padding:8px}
+  #qr svg{width:100%;height:auto;display:block}
+  #url{font-size:22px;font-weight:800;word-break:break-all;margin:10px 0 4px;color:#2f5a3f}
+  .big{font-size:56px;font-weight:900;line-height:1}
+  .kpis{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+  .kpi{flex:1;min-width:150px;background:#fbf6e9;color:#2a1a12;border:4px solid #1a3324;border-radius:16px;padding:12px 16px}
+  .kpi .l{font-size:15px;color:#6b5a4a;font-weight:700}
+  .kpi .v{font-size:34px;font-weight:900}
+  button{font-family:inherit;font-weight:800;font-size:18px;border:3px solid #2a1a12;border-radius:12px;padding:10px 16px;cursor:pointer;background:#f5b400;color:#2a1a12;box-shadow:0 4px 0 #2a1a12;margin:0 8px 10px 0}
+  button.red{background:#d84a3a;color:#fff}
+  button:active{transform:translateY(3px);box-shadow:0 1px 0 #2a1a12}
+  table{width:100%;border-collapse:collapse;font-size:17px}
+  th{text-align:left;color:#6b5a4a;font-size:14px;border-bottom:2px solid #d8cdb6;padding:6px 8px}
+  td{padding:6px 8px;border-bottom:1px solid #eee3cc}
+  .g{color:#2e8b3e;font-weight:800}.y{color:#b07a12;font-weight:800}.r{color:#c0392b;font-weight:800}
+  tr.off td{opacity:.4}
+  tr.tap td{background:#fff3b0}
+  #verdict{font-size:22px;font-weight:900;padding:12px 16px;border-radius:14px;margin-bottom:14px;display:none}
+  #log{font-size:14px;color:#6b5a4a;max-height:90px;overflow:auto;margin-top:8px}
+  input{font-family:inherit;font-size:18px;padding:8px 10px;border:3px solid #2a1a12;border-radius:10px;width:260px}
+</style>
+</head>
+<body>
+<header><h1>竹仁跑跑・大螢幕</h1><div class="sub" id="ver">連線測試</div><div style="flex:1"></div><div class="sub" id="conn">連線中…</div></header>
+<main>
+  <div>
+    <div class="panel">
+      <div style="font-size:20px;font-weight:800">平板掃這個加入</div>
+      <div id="qr"></div>
+      <div id="url"></div>
+      <div class="sub" style="color:#6b5a4a">平板要連同一個 Wi-Fi。掃不到時，在平板瀏覽器輸入上面的網址。</div>
+      <div id="ips" class="sub" style="color:#6b5a4a;margin-top:6px"></div>
+    </div>
+  </div>
+  <div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">已連上的平板</div><div class="v" id="kOn">0</div></div>
+      <div class="kpi"><div class="l">平均延遲</div><div class="v" id="kRtt">-</div></div>
+      <div class="kpi"><div class="l">最慢的一台</div><div class="v" id="kMax">-</div></div>
+      <div class="kpi"><div class="l">斷線</div><div class="v" id="kOff">0</div></div>
+    </div>
+    <div id="verdict"></div>
+    <div class="panel">
+      <div>
+        <button class="red" id="bStress">▶ 比賽壓力測試（30 秒）</button>
+        <button id="bFlash">全部平板閃一下</button>
+        <input id="txt" placeholder="傳訊息給全部平板"><button id="bMsg">送出</button>
+        <button id="bClear">清掉離線的</button>
+      </div>
+      <table><thead><tr><th>座號</th><th>名字</th><th>延遲</th><th>操作/秒</th><th>收到更新/秒</th><th>最長卡頓</th><th>畫面 fps</th><th>我在這裡</th><th>裝置</th></tr></thead><tbody id="tb"></tbody></table>
+      <div id="log"></div>
+    </div>
+  </div>
+</main>
+<script>
+'use strict';
+// 大螢幕：顯示加入用的 QR Code、所有平板的連線品質；可以發起「比賽壓力測試」
+const $ = id => document.getElementById(id);
+fetch('/qr.svg').then(r => r.text()).then(s => $('qr').innerHTML = s);
+let ws, list = [], stress = false, results = null, tapAt = {};
+function connect() {
+  ws = new WebSocket('ws://' + location.host + '/ws');
+  ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', role: 'host' })); $('conn').textContent = '● 主機運作中'; };
+  ws.onclose = () => { $('conn').textContent = '✗ 主機程式關掉了？'; setTimeout(connect, 2000); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'welcome') { $('url').textContent = m.joinUrl; $('ver').textContent = m.version; }
+    if (m.t === 'roster') { list = m.list; if (stress && !m.stress) finishStress(); stress = m.stress; $('bStress').textContent = stress ? '■ 停止測試' : '▶ 比賽壓力測試（30 秒）'; if (stress) collect(); render(); $('ips').textContent = m.ips.length > 1 ? '這台電腦的其他網址：' + m.ips.slice(1).join('、') : ''; }
+    if (m.t === 'tap') { tapAt[m.id] = Date.now(); log(`${m.seat ? m.seat + '號 ' : ''}${m.name}：我在這裡！`); render(); }
+    if (m.t === 'flashed') { const p = list.find(q => q.id === m.id); log(`${p ? p.name : m.id} 閃了（${m.ms} 毫秒）`); }
+  };
+}
+connect();
+const cls = (v, a, b) => v <= a ? 'g' : v <= b ? 'y' : 'r';
+function render() {
+  const on = list.filter(p => p.online), rtts = on.map(p => p.rtt).filter(x => x > 0);
+  $('kOn').textContent = on.length; $('kOff').textContent = list.length - on.length;
+  $('kRtt').textContent = rtts.length ? Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length) + ' ms' : '-';
+  $('kMax').textContent = rtts.length ? Math.max(...rtts) + ' ms' : '-';
+  const sorted = [...list].sort((a, b) => (+a.seat || 999) - (+b.seat || 999) || a.id - b.id);
+  $('tb').innerHTML = sorted.map(p => `<tr class="${p.online ? '' : 'off'} ${Date.now() - (tapAt[p.id] || 0) < 3000 ? 'tap' : ''}">
+    <td>${esc(p.seat)}</td><td>${esc(p.name)}${p.online ? '' : '（離線）'}</td>
+    <td class="${cls(p.rtt, 60, 150)}">${p.rtt || '-'} ms</td>
+    <td>${stress ? `<span class="${p.inHz >= 13 ? 'g' : 'r'}">${p.inHz}</span>` : '-'}</td>
+    <td>${stress ? `<span class="${p.snapHz >= 13 ? 'g' : p.snapHz >= 9 ? 'y' : 'r'}">${p.snapHz}</span>` : '-'}</td>
+    <td>${stress ? `<span class="${cls(p.gap, 150, 400)}">${p.gap} ms</span>` : '-'}</td>
+    <td>${stress ? `<span class="${p.fps >= 50 ? 'g' : p.fps >= 30 ? 'y' : 'r'}">${p.fps}</span>` : '-'}</td>
+    <td>${p.taps || ''}</td><td class="sub" style="color:#999;font-size:12px">${esc(short(p.ua))}</td></tr>`).join('');
+}
+const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const short = ua => (ua.match(/iPad|iPhone|Android [\d.]+|Windows NT [\d.]+|Macintosh|CrOS/) || [''])[0];
+function log(t) { const d = document.createElement('div'); d.textContent = new Date().toLocaleTimeString() + '　' + t; $('log').prepend(d); }
+// 壓力測試結果：測試期間每秒記一次，結束時給「可不可以玩」的結論
+function collect() {
+  results = results || { rows: {} };
+  for (const p of list.filter(q => q.online)) {
+    const r = results.rows[p.id] || (results.rows[p.id] = { name: p.name, snap: [], rtt: [], gap: 0, fps: [] });
+    if (p.snapHz) r.snap.push(p.snapHz); if (p.rtt) r.rtt.push(p.rtt); if (p.fps) r.fps.push(p.fps); r.gap = Math.max(r.gap, p.gap || 0);
+  }
+}
+function finishStress() {
+  if (!results) return;
+  const rows = Object.values(results.rows).filter(r => r.snap.length > 3);
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+  const bad = rows.filter(r => avg(r.snap) < 12 || r.gap > 500 || avg(r.rtt) > 150);
+  const v = $('verdict'); v.style.display = 'block';
+  if (!rows.length) { v.style.background = '#fbf6e9'; v.style.color = '#2a1a12'; v.textContent = '沒有平板參加測試。'; }
+  else if (!bad.length) { v.style.background = '#c8f0c4'; v.style.color = '#1f5c25'; v.textContent = `✓ ${rows.length} 台平板都很順（平均每秒收到 ${avg(rows.map(r => avg(r.snap))).toFixed(1)} 次更新、平均延遲 ${Math.round(avg(rows.map(r => avg(r.rtt))))} 毫秒）。這個 Wi-Fi 可以玩多人連線！`; }
+  else { v.style.background = '#ffd6cc'; v.style.color = '#8a2214'; v.textContent = `⚠ ${bad.length}／${rows.length} 台不夠順：${bad.slice(0, 8).map(r => r.name).join('、')}${bad.length > 8 ? '…' : ''}。可能是離基地台太遠或 Wi-Fi 太擠，可以換位置再測一次。`; }
+  results = null;
+}
+$('bStress').onclick = () => { $('verdict').style.display = 'none'; ws.send(JSON.stringify({ t: 'stress', on: !stress, secs: 30 })); };
+$('bFlash').onclick = () => ws.send(JSON.stringify({ t: 'flash' }));
+$('bMsg').onclick = () => { ws.send(JSON.stringify({ t: 'msg', text: $('txt').value })); $('txt').value = ''; };
+$('bClear').onclick = () => ws.send(JSON.stringify({ t: 'clear' }));
+</script>
+</body>
+</html>

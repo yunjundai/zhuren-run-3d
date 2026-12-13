@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>竹仁跑跑 連線測試</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#2f5a3f;color:#2a1a12;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow:hidden}
+  .card{position:absolute;inset:max(14px,env(safe-area-inset-top)) 14px 14px;background:#fbf6e9;border:4px solid #2a1a12;border-radius:22px;padding:18px 22px;display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:28px;color:#2f5a3f}
+  label{font-size:18px;font-weight:700}
+  input{font-size:22px;padding:10px 12px;border:3px solid #2a1a12;border-radius:12px;width:100%;font-family:inherit}
+  .row{display:flex;gap:12px}
+  .row>div{flex:1}
+  button{font-family:inherit;font-weight:800;font-size:24px;border:4px solid #2a1a12;border-radius:16px;padding:14px;cursor:pointer;color:#fff;background:#d84a3a;box-shadow:0 5px 0 #2a1a12}
+  button:active{transform:translateY(4px);box-shadow:0 1px 0 #2a1a12}
+  #st{font-size:20px;font-weight:700}
+  .ok{color:#2e8b3e}.bad{color:#c0392b}.wait{color:#b07a12}
+  #big{flex:1;min-height:120px;font-size:40px;background:#f5b400;color:#2a1a12}
+  #info{font-size:16px;color:#6b5a4a;display:flex;gap:18px;flex-wrap:wrap}
+  #msg{font-size:26px;font-weight:800;color:#d84a3a;min-height:32px;text-align:center}
+  #cv{display:none;width:100%;flex:1;min-height:120px;background:#c8553d;border-radius:12px;border:3px solid #2a1a12}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .4s}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>竹仁跑跑・連線測試</h1>
+  <div id="form">
+    <div class="row">
+      <div><label>名字</label><input id="name" maxlength="12" placeholder="例如：小明"></div>
+      <div style="flex:.45"><label>座號</label><input id="seat" maxlength="4" inputmode="numeric" placeholder="12"></div>
+    </div>
+    <div style="height:14px"></div>
+    <button id="go" style="width:100%">加入</button>
+  </div>
+  <div id="room" class="hide" style="display:flex;flex-direction:column;gap:12px;flex:1">
+    <div id="st" class="wait">連線中…</div>
+    <div id="info"><span id="who"></span><span>延遲：<b id="rtt">-</b> 毫秒</span><span id="snapInfo"></span></div>
+    <div id="msg"></div>
+    <button id="big">我在這裡！</button>
+    <canvas id="cv"></canvas>
+  </div>
+</div>
+<div id="flash"></div>
+<script>
+'use strict';
+// 平板頁：輸入名字座號 → 連上主機 → 回報延遲；壓力測試時模擬比賽（每秒送 15 次操作、畫出 45 個選手）
+const $ = id => document.getElementById(id);
+const store = { get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} } };
+$('name').value = store.get('zr_name') || ''; $('seat').value = store.get('zr_seat') || '';
+let token = store.get('zr_token'); if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('zr_token', token); }
+let ws = null, myId = null, joined = false, stress = false, snaps = 0, snapHz = 0, frames = 0, fps = 0, lastSnapAt = 0, gapMax = 0, ents = [], myX = 0;
+
+$('go').onclick = () => {
+  const n = $('name').value.trim(); if (!n) { $('name').focus(); return; }
+  store.set('zr_name', n); store.set('zr_seat', $('seat').value.trim());
+  $('form').classList.add('hide'); $('room').classList.remove('hide'); joined = true; connect();
+};
+function connect() {
+  setStatus('連線中…', 'wait');
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', role: 'player', name: store.get('zr_name'), seat: store.get('zr_seat'), token, ua: navigator.userAgent.replace(/^Mozilla\/5\.0 /, '') }));
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'welcome') { myId = m.id; setStatus('✓ 已連上主機', 'ok'); $('who').textContent = ($('seat').value ? $('seat').value + '號 ' : '') + $('name').value; setStress(m.stress); }
+    else if (m.t === 'ping') { ws.send(JSON.stringify({ t: 'pong', ts: m.ts })); }
+    else if (m.t === 'msg') { $('msg').textContent = m.text; }
+    else if (m.t === 'flash') { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 1; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; }); ws.send(JSON.stringify({ t: 'flashed', ts: m.ts })); }
+    else if (m.t === 'stress') setStress(m.on);
+    else if (m.t === 'snap') {
+      const t = performance.now(); if (lastSnapAt) gapMax = Math.max(gapMax, t - lastSnapAt); lastSnapAt = t;
+      snaps++; ents = m.e;
+    }
+  };
+  ws.onclose = () => { setStatus('✗ 斷線了，重新連線中…', 'bad'); setStress(false); setTimeout(() => joined && connect(), 1500); };
+}
+function setStatus(t, c) { $('st').textContent = t; $('st').className = c; }
+function setStress(on) {
+  stress = on; $('cv').style.display = on ? 'block' : 'none'; $('big').classList.toggle('hide', on);
+  $('snapInfo').textContent = on ? '比賽模擬中…' : ''; if (!on) { ents = []; lastSnapAt = 0; }
+}
+$('big').onclick = () => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ t: 'tap' })); $('big').textContent = '收到！'; setTimeout(() => $('big').textContent = '我在這裡！', 800); } };
+// 壓力測試時：手指在畫面左右滑動當作換跑道
+$('cv').addEventListener('pointermove', e => { const r = $('cv').getBoundingClientRect(); myX = ((e.clientX - r.left) / r.width) * 2 - 1; });
+setInterval(() => { if (stress && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'in', x: myX, k: 0 })); }, 1000 / 15);
+setInterval(() => {
+  snapHz = snaps; snaps = 0; fps = frames; frames = 0;
+  if (stress) $('snapInfo').textContent = `收到更新 ${snapHz} 次/秒・畫面 ${fps} fps`;
+  if (ws && ws.readyState === 1 && stress) ws.send(JSON.stringify({ t: 'stat', snapHz, fps, gap: Math.round(gapMax) }));
+  gapMax = 0;
+}, 1000);
+// 每 2 秒自己量一次來回延遲，顯示在畫面上
+setInterval(() => {
+  if (!ws || ws.readyState !== 1) return;
+  const t0 = performance.now(); const id = Math.random();
+  const h = e => { const m = JSON.parse(e.data); if (m.t === 'echo' && m.id === id) { $('rtt').textContent = Math.round(performance.now() - t0); ws.removeEventListener('message', h); } };
+  ws.addEventListener('message', h); ws.send(JSON.stringify({ t: 'echo', id }));
+}, 2000);
+// 模擬比賽畫面：45 個點在跑道上跑（測試平板畫圖會不會卡）
+const cv = $('cv'), g = cv.getContext('2d');
+function draw() {
+  frames++;
+  if (stress) {
+    const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(devicePixelRatio || 1, 2);
+    if (cv.width !== w * d) { cv.width = w * d; cv.height = h * d; }
+    g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#c8553d'; g.fillRect(0, 0, w, h);
+    const mine = ents.find(e => e[0] == myId); const md = mine ? mine[1] : 0;
+    for (let i = 0; i < 6; i++) { g.fillStyle = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'][i]; g.globalAlpha = .35; g.fillRect(0, h / 6 * i, w, h / 6 - 2); }
+    g.globalAlpha = 1;
+    for (const e of ents) {
+      const x = w / 2 + (e[1] - md) / 30, y = h / 2 + e[2] * h * .45;
+      if (x < -20 || x > w + 20) continue;
+      g.beginPath(); g.arc(x, y, e[0] == myId ? 14 : 9, 0, 7); g.fillStyle = e[0] == myId ? '#fff' : (String(e[0])[0] === 'b' ? '#555' : '#ffd54f'); g.fill();
+      g.lineWidth = 2; g.strokeStyle = '#2a1a12'; g.stroke();
+    }
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
