@@ -41,6 +41,7 @@
     <div id="info"><span id="who"></span><span>延遲：<b id="rtt">-</b> 毫秒</span><span id="snapInfo"></span></div>
     <div id="msg"></div>
     <button id="big">我在這裡！</button>
+    <button id="play" class="hide" style="background:#2e8b3e">先玩單人版 ▶</button>
     <canvas id="cv"></canvas>
   </div>
 </div>
@@ -83,6 +84,9 @@ function setStress(on) {
   $('snapInfo').textContent = on ? '比賽模擬中…' : ''; if (!on) { ents = []; lastSnapAt = 0; }
 }
 $('big').onclick = () => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ t: 'tap' })); $('big').textContent = '收到！'; setTimeout(() => $('big').textContent = '我在這裡！', 800); } };
+// 主機的 www 資料夾裡有遊戲時，顯示「先玩單人版」（多人比賽是下一步）
+fetch('/hasgame').then(r => r.json()).then(j => { if (j.ok) $('play').classList.remove('hide'); }).catch(() => {});
+$('play').onclick = () => { location.href = '/game'; };
 // 壓力測試時：手指在畫面左右滑動當作換跑道
 $('cv').addEventListener('pointermove', e => { const r = $('cv').getBoundingClientRect(); myX = ((e.clientX - r.left) / r.width) * 2 - 1; });
 setInterval(() => { if (stress && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'in', x: myX, k: 0 })); }, 1000 / 15);

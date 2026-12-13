@@ -19,7 +19,7 @@ const JOIN_HTML = require('./public/join.html');
 // 第 1 章：設定
 // ------------------------------------------------------------
 const PORT = +(process.env.PORT || 8790);
-const VERSION = '連線測試版 0.1';
+const VERSION = '連線測試版 0.2';
 const BASE = process.pkg ? path.dirname(process.execPath) : __dirname;   // 打包成 exe 時，www 資料夾放在 exe 旁邊
 const WWW = path.join(BASE, 'www');
 if (process.platform === 'win32') { try { execSync('chcp 65001', { stdio: 'ignore' }); } catch (_) {} }   // 讓命令視窗顯示中文
@@ -62,6 +62,8 @@ const server = http.createServer((req, res) => {
     return send(200, MIME['.html'], HOST_HTML);
   }
   if (url === '/qr.svg') return send(200, MIME['.svg'], qrSvg);
+  if (url === '/game' || url === '/game/') { res.writeHead(302, { Location: '/index.html' }); return res.end(); }   // www 裡的 3D 遊戲（目前是單人版）
+  if (url === '/hasgame') return send(200, MIME['.json'], JSON.stringify({ ok: fs.existsSync(path.join(WWW, 'index.html')) }));
   if (url === '/info') return send(200, MIME['.json'], JSON.stringify({ version: VERSION, joinUrl: JOIN_URL, addrs: ADDRS.map(a => `${a.name}：${a.address}`) }));
   // 之後的遊戲檔：放在 exe 旁邊的 www 資料夾
   const f = path.normalize(path.join(WWW, url));
